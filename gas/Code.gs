@@ -834,6 +834,26 @@ function doPost(e) {
           return jsonOut_({ ok: true });
         }
 
+        if (action === 'teacher_delete_mission') {
+          const missionId = String(body.missionId || '').trim();
+          if (!missionId) {
+            return jsonOut_({ ok: false, error: '삭제할 미션 ID가 없습니다.' });
+          }
+          const ss = SpreadsheetApp.getActiveSpreadsheet();
+          const sheet = ensureSheetWithHeaders_(ss, SHEET_MISSIONS, MISSION_HEADERS);
+          const lastRow = sheet.getLastRow();
+          if (lastRow >= 2) {
+            const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+            for (let i = ids.length - 1; i >= 0; i--) {
+              if (String(ids[i][0] || '').trim() === missionId) {
+                sheet.deleteRow(i + 2);
+              }
+            }
+          }
+          invalidateCache_();
+          return jsonOut_({ ok: true });
+        }
+
         return jsonOut_({ ok: false, error: '지원하지 않는 교사 요청입니다.' });
       }
 

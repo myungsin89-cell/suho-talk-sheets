@@ -102,6 +102,7 @@ interface TeacherDashboardProps {
   onRegenerateAllPins: () => void;
   onRevertMissionApproval: (missionId: string) => Promise<boolean>;
   onRevertTeacherProxyApprovals: (missionIds: string[]) => Promise<boolean>;
+  onDeleteMission: (missionId: string) => Promise<boolean>;
   onSendPostmasterNote: (receiverId: string, content: string) => void;
   onAwardMedal: (
     studentId: string,
@@ -170,6 +171,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onRegenerateAllPins,
   onRevertMissionApproval,
   onRevertTeacherProxyApprovals,
+  onDeleteMission,
   onSendPostmasterNote,
   onAwardMedal,
   onRemoveMedal,
@@ -2059,6 +2061,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           onOpenStudentRecord={(stu) => setDetailRecordStudentId(stu.id)}
           onOpenLetterCapture={(rec) => setActiveLetterCapture(rec)}
           onRevertMissionApproval={onRevertMissionApproval}
+          onDeleteMission={onDeleteMission}
           onNotice={showToast}
         />
       )}
@@ -3146,6 +3149,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           onSelectStudent={(studentId) => setDetailRecordStudentId(studentId)}
           onOpenLetterCapture={(rec) => setActiveLetterCapture(rec)}
           onRevertMissionApproval={onRevertMissionApproval}
+          onDeleteMission={onDeleteMission}
           onClose={() => setDetailRecordStudentId(null)}
           onNotice={showToast}
         />
@@ -3159,6 +3163,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           anonymize={anonymizeRecords}
           onRevertMissionApproval={onRevertMissionApproval}
           onRevertTeacherProxyApprovals={onRevertTeacherProxyApprovals}
+          onDeleteMission={onDeleteMission}
           onClose={() => setShowMissionApprovalModal(false)}
           onNotice={showToast}
         />

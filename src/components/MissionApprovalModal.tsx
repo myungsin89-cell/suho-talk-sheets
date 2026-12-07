@@ -19,6 +19,7 @@ import {
   Clock,
   RotateCcw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 
@@ -29,6 +30,7 @@ interface MissionApprovalModalProps {
   anonymize: boolean;
   onRevertMissionApproval: (missionId: string) => Promise<boolean>;
   onRevertTeacherProxyApprovals: (missionIds: string[]) => Promise<boolean>;
+  onDeleteMission?: (missionId: string) => Promise<boolean>;
   onClose: () => void;
   onNotice: (msg: string) => void;
 }
@@ -50,6 +52,7 @@ export const MissionApprovalModal: React.FC<MissionApprovalModalProps> = ({
   anonymize,
   onRevertMissionApproval,
   onRevertTeacherProxyApprovals,
+  onDeleteMission,
   onClose,
   onNotice,
 }) => {
@@ -57,6 +60,8 @@ export const MissionApprovalModal: React.FC<MissionApprovalModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmRevertId, setConfirmRevertId] = useState<string | null>(null);
   const [revertingId, setRevertingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmBulkUndo, setConfirmBulkUndo] = useState(false);
   const [revertingBulk, setRevertingBulk] = useState(false);
 
@@ -137,7 +142,7 @@ export const MissionApprovalModal: React.FC<MissionApprovalModalProps> = ({
   ]);
 
   const handleConfirmSingleRevert = async (missionId: string) => {
-    if (revertingId || revertingBulk) return;
+    if (revertingId || revertingBulk || deletingId) return;
     setRevertingId(missionId);
     try {
       const ok = await onRevertMissionApproval(missionId);
@@ -149,6 +154,27 @@ export const MissionApprovalModal: React.FC<MissionApprovalModalProps> = ({
       }
     } finally {
       setRevertingId(null);
+    }
+  };
+
+  const handleConfirmDelete = async (mission: MissionLog) => {
+    if (!onDeleteMission || deletingId || revertingId || revertingBulk) return;
+    setDeletingId(mission.id);
+    try {
+      const ok = await onDeleteMission(mission.id);
+      if (ok) {
+        setConfirmDeleteId(null);
+        setConfirmRevertId(null);
+        onNotice(
+          mission.status === 'verified'
+            ? '승인된 미션을 삭제하고 점수에서 제외했습니다.'
+            : '잘못 보낸 미션 기록을 삭제했습니다.'
+        );
+      } else {
+        onNotice('미션을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -375,13 +401,16 @@ export const MissionApprovalModal: React.FC<MissionApprovalModalProps> = ({
                       </span>
                     </div>
 
-                    {m.status === 'verified' && (
-                      <div className="flex items-center gap-1.5">
-                        {!isConfirming ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {m.status === 'verified' &&
+                        (!isConfirming ? (
                           <button
                             type="button"
-                            disabled={Boolean(revertingId) || revertingBulk}
-                            onClick={() => setConfirmRevertId(m.id)}
+                            disabled={Boolean(revertingId || deletingId) || revertingBulk}
+                            onClick={() => {
+                              setConfirmDeleteId(null);
+                              setConfirmRevertId(m.id);
+                            }}
                             className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-50"
                           >
                             <RotateCcw className="w-3 h-3" />
@@ -408,9 +437,46 @@ export const MissionApprovalModal: React.FC<MissionApprovalModalProps> = ({
                               유지
                             </button>
                           </>
-                        )}
-                      </div>
-                    )}
+                        ))}
+                      {onDeleteMission &&
+                        (confirmDeleteId !== m.id ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(revertingId || deletingId) || revertingBulk}
+                            onClick={() => {
+                              setConfirmRevertId(null);
+                              setConfirmDeleteId(m.id);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-white hover:bg-red-50 text-[#767676] hover:text-red-700 border border-[#E5E7EB] hover:border-red-200 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>삭제</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={deletingId === m.id}
+                              onClick={() => void handleConfirmDelete(m)}
+                              className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black disabled:opacity-50"
+                            >
+                              {deletingId === m.id
+                                ? '삭제 중...'
+                                : m.status === 'verified'
+                                ? '삭제(점수 제외)'
+                                : '삭제 확정'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === m.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 rounded-lg bg-white border border-[#E5E7EB] text-xs font-bold text-[#767676] hover:text-[#191919]"
+                            >
+                              닫기
+                            </button>
+                          </>
+                        ))}
+                    </div>
                   </div>
 
                   {m.questText && (

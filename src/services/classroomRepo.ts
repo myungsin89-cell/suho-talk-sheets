@@ -285,6 +285,30 @@ export const revertGasMissionsToPending = async (
   return false;
 };
 
+export const deleteGasMission = async (
+  gasWebAppUrl: string,
+  teacherPassword: string,
+  missionId: string,
+  fallbackSnapshot?: { students: Student[]; missions: MissionLog[] }
+): Promise<boolean> => {
+  if (!missionId) return false;
+  const res = await postGas(gasWebAppUrl, {
+    action: 'teacher_delete_mission',
+    teacherPassword,
+    missionId,
+  });
+  if (res.ok) return true;
+  if (fallbackSnapshot && res.error && res.error.includes('지원하지 않는')) {
+    return replaceGasAll(
+      gasWebAppUrl,
+      teacherPassword,
+      fallbackSnapshot.students,
+      fallbackSnapshot.missions
+    );
+  }
+  return false;
+};
+
 // =========================================================================
 // 학생용 API (구글 로그인 없음 · 4자리 PIN 검증 · 비밀 보호)
 // =========================================================================

@@ -33,6 +33,7 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 
 interface TeacherRecordsTabProps {
@@ -45,6 +46,7 @@ interface TeacherRecordsTabProps {
   onOpenStudentRecord: (student: Student) => void;
   onOpenLetterCapture: (record: TeacherLetterRecord) => void;
   onRevertMissionApproval: (missionId: string) => Promise<boolean>;
+  onDeleteMission?: (missionId: string) => Promise<boolean>;
   onNotice: (msg: string) => void;
 }
 
@@ -75,6 +77,7 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
   onOpenStudentRecord,
   onOpenLetterCapture,
   onRevertMissionApproval,
+  onDeleteMission,
   onNotice,
 }) => {
   const [viewMode, setViewMode] = useState<RecordsViewMode>('letters');
@@ -88,6 +91,8 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmRevertMissionId, setConfirmRevertMissionId] = useState<string | null>(null);
   const [revertingMissionId, setRevertingMissionId] = useState<string | null>(null);
+  const [confirmDeleteMissionId, setConfirmDeleteMissionId] = useState<string | null>(null);
+  const [deletingMissionId, setDeletingMissionId] = useState<string | null>(null);
 
   const sortedStudents = useMemo(
     () => [...students].sort((a, b) => a.number - b.number),
@@ -235,7 +240,7 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
   ]);
 
   const handleRevertMission = async (missionId: string) => {
-    if (revertingMissionId) return;
+    if (revertingMissionId || deletingMissionId) return;
     setRevertingMissionId(missionId);
     try {
       const ok = await onRevertMissionApproval(missionId);
@@ -247,6 +252,27 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
       }
     } finally {
       setRevertingMissionId(null);
+    }
+  };
+
+  const handleDeleteMission = async (mission: MissionLog) => {
+    if (!onDeleteMission || deletingMissionId || revertingMissionId) return;
+    setDeletingMissionId(mission.id);
+    try {
+      const ok = await onDeleteMission(mission.id);
+      if (ok) {
+        setConfirmDeleteMissionId(null);
+        setConfirmRevertMissionId(null);
+        onNotice(
+          mission.status === 'verified'
+            ? '승인된 미션을 삭제하고 점수에서 제외했습니다.'
+            : '잘못 보낸 미션 기록을 삭제했습니다.'
+        );
+      } else {
+        onNotice('미션을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+    } finally {
+      setDeletingMissionId(null);
     }
   };
 
@@ -817,8 +843,11 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
                         (confirmRevertMissionId !== m.id ? (
                           <button
                             type="button"
-                            disabled={Boolean(revertingMissionId)}
-                            onClick={() => setConfirmRevertMissionId(m.id)}
+                            disabled={Boolean(revertingMissionId || deletingMissionId)}
+                            onClick={() => {
+                              setConfirmDeleteMissionId(null);
+                              setConfirmRevertMissionId(m.id);
+                            }}
                             className="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-extrabold text-rose-700 inline-flex items-center gap-1 disabled:opacity-50"
                           >
                             <RotateCcw className="w-3 h-3" />
@@ -838,6 +867,44 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
                               type="button"
                               disabled={revertingMissionId === m.id}
                               onClick={() => setConfirmRevertMissionId(null)}
+                              className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[11px] font-bold text-[#767676]"
+                            >
+                              닫기
+                            </button>
+                          </>
+                        ))}
+                      {onDeleteMission &&
+                        (confirmDeleteMissionId !== m.id ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(revertingMissionId || deletingMissionId)}
+                            onClick={() => {
+                              setConfirmRevertMissionId(null);
+                              setConfirmDeleteMissionId(m.id);
+                            }}
+                            className="px-2 py-1 rounded-md bg-white hover:bg-red-50 border border-[#E5E7EB] hover:border-red-200 text-[11px] font-extrabold text-[#767676] hover:text-red-700 inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>삭제</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={deletingMissionId === m.id}
+                              onClick={() => void handleDeleteMission(m)}
+                              className="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-[11px] font-black text-white disabled:opacity-50"
+                            >
+                              {deletingMissionId === m.id
+                                ? '삭제 중...'
+                                : m.status === 'verified'
+                                ? '삭제(점수 제외)'
+                                : '삭제 확정'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingMissionId === m.id}
+                              onClick={() => setConfirmDeleteMissionId(null)}
                               className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[11px] font-bold text-[#767676]"
                             >
                               닫기

@@ -18,6 +18,7 @@ import {
   INITIAL_MEDAL_TEMPLATES,
 } from './data/mockData';
 import {
+  deleteGasMission,
   deleteGasStudent,
   extractGasDeploymentId,
   fetchGasStudentRoster,
@@ -1431,6 +1432,21 @@ export const App: React.FC = () => {
           if (!ok) return false;
         }
         updateActiveClass((cls) => ({ ...cls, missions: nextMissions }));
+        return true;
+      }}
+      onDeleteMission={async (missionId) => {
+        const nextMissions = activeClass.missions.filter((m) => m.id !== missionId);
+        if (isGasMode) {
+          const ok = await deleteGasMission(gasUrl, gasPw, missionId, {
+            students: activeClass.students,
+            missions: nextMissions,
+          });
+          if (!ok) return false;
+        }
+        updateActiveClass((cls) => ({
+          ...cls,
+          missions: cls.missions.filter((m) => m.id !== missionId),
+        }));
         return true;
       }}
       onSendPostmasterNote={(receiverId, content) => {
