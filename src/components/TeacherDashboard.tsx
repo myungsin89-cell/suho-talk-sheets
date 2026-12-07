@@ -26,6 +26,10 @@ import { WeeklyQuestPanel, SaveWeeklyQuest } from './WeeklyQuestPanel';
 import { TeacherRecordsTab } from './TeacherRecordsTab';
 import { StudentRecordModal } from './StudentRecordModal';
 import { TeacherLetterCaptureModal } from './TeacherLetterCaptureModal';
+import {
+  MissionApprovalModal,
+  TEACHER_PROXY_REPLY,
+} from './MissionApprovalModal';
 import { SuhoGuidePoster } from './SuhoGuidePoster';
 import { LeaderboardModal } from './LeaderboardModal';
 import { TeacherLetterRecord } from '../utils/teacherRecords';
@@ -37,6 +41,7 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
+  ClipboardList,
   Copy,
   ExternalLink,
   Eye,
@@ -55,6 +60,7 @@ import {
   Printer,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Shuffle,
@@ -94,7 +100,8 @@ interface TeacherDashboardProps {
   onRunRandomMatching: () => void;
   onClearMatching: () => void;
   onRegenerateAllPins: () => void;
-  onApproveAllPending: () => void;
+  onRevertMissionApproval: (missionId: string) => Promise<boolean>;
+  onRevertTeacherProxyApprovals: (missionIds: string[]) => Promise<boolean>;
   onSendPostmasterNote: (receiverId: string, content: string) => void;
   onAwardMedal: (
     studentId: string,
@@ -161,7 +168,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onRunRandomMatching,
   onClearMatching,
   onRegenerateAllPins,
-  onApproveAllPending,
+  onRevertMissionApproval,
+  onRevertTeacherProxyApprovals,
   onSendPostmasterNote,
   onAwardMedal,
   onRemoveMedal,
@@ -241,6 +249,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [anonymizeRecords, setAnonymizeRecords] = useState(false);
   const [detailRecordStudentId, setDetailRecordStudentId] = useState<string | null>(null);
   const [activeLetterCapture, setActiveLetterCapture] = useState<TeacherLetterRecord | null>(null);
+  const [showMissionApprovalModal, setShowMissionApprovalModal] = useState(false);
+  const [confirmBulkUndoProxy, setConfirmBulkUndoProxy] = useState(false);
+  const [revertingBulkProxy, setRevertingBulkProxy] = useState(false);
   const [pendingStageChange, setPendingStageChange] = useState<GameStage | 'reveal' | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
   const [togglingChat, setTogglingChat] = useState(false);
@@ -258,6 +269,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setActiveTab(initialTab);
     setDetailRecordStudentId(null);
     setActiveLetterCapture(null);
+    setShowMissionApprovalModal(false);
+    setConfirmBulkUndoProxy(false);
   }, [initialTab, classId]);
 
   React.useEffect(() => {
@@ -314,6 +327,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         if (showQrBoardModal) setShowQrBoardModal(false);
         if (showCreateClassModal) setShowCreateClassModal(false);
         if (detailRecordStudentId) setDetailRecordStudentId(null);
+        if (showMissionApprovalModal) setShowMissionApprovalModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -330,6 +344,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     showQrBoardModal,
     showCreateClassModal,
     detailRecordStudentId,
+    showMissionApprovalModal,
   ]);
 
   const showToast = (msg: string) => {
@@ -356,6 +371,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const pendingMissions = missions.filter((mission) => mission.status === 'pending');
   const pendingMissionsCount = pendingMissions.length;
   const pendingReceiverIds = new Set(pendingMissions.map((mission) => mission.receiverId));
+  const verifiedMissionsCount = missions.filter(
+    (mission) => mission.status === 'verified'
+  ).length;
+  const teacherProxyApprovedMissions = missions.filter(
+    (mission) =>
+      mission.status === 'verified' && mission.reply === TEACHER_PROXY_REPLY
+  );
 
   const selectedTemplate =
     medalTemplates.find((t) => t.id === selectedTemplateId) || medalTemplates[0];
@@ -1441,6 +1463,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     className="rounded-lg bg-[#F5F6F8] border border-[#E5E7EB] pl-8 pr-3 py-1.5 text-xs text-[#191919] w-40 focus:outline-none focus:border-[#3C1E1E]"
                   />
                 </div>
+                {(config.stage >= 2 || missions.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMissionApprovalModal(true)}
+                    className="px-3 py-1.5 rounded-lg bg-[#FFFBEB] hover:bg-[#FEE500]/60 border border-[#E9D9AE] text-[#3C1E1E] text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <ClipboardList className="w-3.5 h-3.5 text-[#D97706]" />
+                    <span>
+                      미션 승인 내역 ({verifiedMissionsCount}/{missions.length})
+                    </span>
+                  </button>
+                )}
                 {config.stage === 2 && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 text-red-700 border border-red-200 text-xs font-bold">
                     <AlertCircle className="w-3.5 h-3.5" />
@@ -1553,6 +1587,78 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               </div>
             )}
 
+            {teacherProxyApprovedMissions.length > 0 && (
+              <div className="bg-rose-50 border border-rose-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-bold text-rose-900">
+                  이전에 <strong>선생님 대신 승인</strong>으로 처리된 미션{' '}
+                  <strong className="text-rose-700">
+                    {teacherProxyApprovedMissions.length}건
+                  </strong>
+                  이 있습니다.
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!confirmBulkUndoProxy ? (
+                    <button
+                      type="button"
+                      disabled={revertingBulkProxy}
+                      onClick={() => setConfirmBulkUndoProxy(true)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-black inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>
+                        대신 승인 일괄 취소 ({teacherProxyApprovedMissions.length}건)
+                      </span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={revertingBulkProxy}
+                        onClick={async () => {
+                          if (revertingBulkProxy) return;
+                          setRevertingBulkProxy(true);
+                          const ids = teacherProxyApprovedMissions.map((m) => m.id);
+                          try {
+                            const ok = await onRevertTeacherProxyApprovals(ids);
+                            if (ok) {
+                              setConfirmBulkUndoProxy(false);
+                              showToast(
+                                `선생님 대신 승인 ${ids.length}건을 취소하여 '승인 대기' 상태로 되돌렸습니다.`
+                              );
+                            } else {
+                              showToast(
+                                '대신 승인 취소에 실패했습니다. 잠시 후 다시 시도해 주세요.'
+                              );
+                            }
+                          } finally {
+                            setRevertingBulkProxy(false);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-black shrink-0 disabled:opacity-50"
+                      >
+                        {revertingBulkProxy ? '취소 처리 중...' : '정말 일괄 취소하기'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={revertingBulkProxy}
+                        onClick={() => setConfirmBulkUndoProxy(false)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-xs font-bold text-[#767676] hover:text-[#191919]"
+                      >
+                        닫기
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowMissionApprovalModal(true)}
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#FFFBEB] border border-rose-200 text-[#3C1E1E] text-xs font-extrabold shrink-0"
+                  >
+                    승인 내역 보기
+                  </button>
+                </div>
+              </div>
+            )}
+
             {canCheckMissions && pendingMissionsCount > 0 && (
               <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
                 <span className="text-xs text-[#3C1E1E]">
@@ -1560,22 +1666,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   <strong className="text-[#B45309]">
                     {pendingMissionsCount}건
                   </strong>{' '}
-                  있습니다. (결석·미확인 시 교사가 대신 승인할 수 있어요.)
+                  있습니다. (미션 승인은 받은 친구가 직접 확인해요.)
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    onApproveAllPending();
-                    showToast(
-                      `미확인 미션 ${pendingMissionsCount}건을 교사 대신 승인했습니다.`
-                    );
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#FEE500] hover:bg-[#F5DC00] text-[#3C1E1E] text-xs font-black flex items-center gap-1.5 shrink-0"
+                  onClick={() => setShowMissionApprovalModal(true)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#FEE500] border border-[#E9D9AE] text-[#3C1E1E] text-xs font-black flex items-center gap-1.5 shrink-0"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    미확인 미션 교사 대신 승인 ({pendingMissionsCount}건)
-                  </span>
+                  <ClipboardList className="w-3.5 h-3.5 text-[#D97706]" />
+                  <span>승인 내역 관리</span>
                 </button>
               </div>
             )}
@@ -1959,6 +2058,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           onToggleAnonymize={() => setAnonymizeRecords((prev) => !prev)}
           onOpenStudentRecord={(stu) => setDetailRecordStudentId(stu.id)}
           onOpenLetterCapture={(rec) => setActiveLetterCapture(rec)}
+          onRevertMissionApproval={onRevertMissionApproval}
           onNotice={showToast}
         />
       )}
@@ -3045,7 +3145,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           onToggleAnonymize={() => setAnonymizeRecords((prev) => !prev)}
           onSelectStudent={(studentId) => setDetailRecordStudentId(studentId)}
           onOpenLetterCapture={(rec) => setActiveLetterCapture(rec)}
+          onRevertMissionApproval={onRevertMissionApproval}
           onClose={() => setDetailRecordStudentId(null)}
+          onNotice={showToast}
+        />
+      )}
+
+      {showMissionApprovalModal && (
+        <MissionApprovalModal
+          className={config.className}
+          students={students}
+          missions={missions}
+          anonymize={anonymizeRecords}
+          onRevertMissionApproval={onRevertMissionApproval}
+          onRevertTeacherProxyApprovals={onRevertTeacherProxyApprovals}
+          onClose={() => setShowMissionApprovalModal(false)}
           onNotice={showToast}
         />
       )}

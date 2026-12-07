@@ -18,7 +18,6 @@ import {
   INITIAL_MEDAL_TEMPLATES,
 } from './data/mockData';
 import {
-  approveGasAllPending,
   deleteGasStudent,
   extractGasDeploymentId,
   fetchGasStudentRoster,
@@ -27,6 +26,7 @@ import {
   loginGasTeacher,
   normalizeGasWebAppUrl,
   replaceGasAll,
+  revertGasMissionsToPending,
   saveGasProgress,
   saveGasStudentWork,
   saveGasWeeklyQuest,
@@ -56,6 +56,7 @@ import {
   WorkbookPrintSheet,
 } from './components/WorkbookPrintSheet';
 import { getDailyLimitStatus } from './utils/scoring';
+import { formatNowDateTimeLabel } from './utils/missionTime';
 import {
   applyWeeklyQuestChange,
   isSameWeeklyQuest,
@@ -98,13 +99,6 @@ const assignRandomDerangement = (list: Student[]): Student[] => {
     ...s,
     targetId: list[(idx + 1) % list.length].id,
   }));
-};
-
-const getNowLabel = () => {
-  const now = new Date();
-  return `오늘 ${String(now.getHours()).padStart(2, '0')}:${String(
-    now.getMinutes()
-  ).padStart(2, '0')}`;
 };
 
 export const App: React.FC = () => {
@@ -664,7 +658,7 @@ export const App: React.FC = () => {
               points: meta.points,
               status: 'pending',
               dateKey,
-              createdAt: getNowLabel(),
+              createdAt: formatNowDateTimeLabel(),
               ...(questId ? { questId, questText: gasStudentClassroom.config.weeklyQuest } : {}),
             };
             const updated = await sendGasStudentMission(
@@ -683,7 +677,7 @@ export const App: React.FC = () => {
               studentSession.studentId,
               studentSession.pin,
               missionId,
-              { status: 'verified', reply, verifiedAt: getNowLabel() }
+              { status: 'verified', reply, verifiedAt: formatNowDateTimeLabel() }
             );
             if (!updated) return false;
             setGasStudentClassroom(updated);
@@ -853,7 +847,7 @@ export const App: React.FC = () => {
             points: meta.points,
             status: 'pending',
             dateKey,
-            createdAt: getNowLabel(),
+            createdAt: formatNowDateTimeLabel(),
             ...(questId ? { questId, questText: localClass.config.weeklyQuest } : {}),
           };
           updateLocalClass((cls) => ({
@@ -867,7 +861,7 @@ export const App: React.FC = () => {
             ...cls,
             missions: cls.missions.map((m) =>
               m.id === missionId
-                ? { ...m, status: 'verified', reply, verifiedAt: getNowLabel() }
+                ? { ...m, status: 'verified', reply, verifiedAt: formatNowDateTimeLabel() }
                 : m
             ),
           }));
@@ -1405,24 +1399,39 @@ export const App: React.FC = () => {
           void upsertGasStudents(gasUrl, gasPw, nextStudents);
         }
       }}
-      onApproveAllPending={() => {
-        const verifiedAt = getNowLabel();
-        updateActiveClass((cls) => ({
-          ...cls,
-          missions: cls.missions.map((m) =>
-            m.status === 'pending'
-              ? {
-                  ...m,
-                  status: 'verified' as const,
-                  reply: m.reply || '선생님 대신 승인 완료',
-                  verifiedAt,
-                }
-              : m
-          ),
-        }));
+      onRevertMissionApproval={async (missionId) => {
+        const nextMissions = activeClass.missions.map((m) =>
+          m.id === missionId
+            ? { ...m, status: 'pending' as const, reply: undefined, verifiedAt: undefined }
+            : m
+        );
         if (isGasMode) {
-          void approveGasAllPending(gasUrl, gasPw, verifiedAt);
+          const ok = await revertGasMissionsToPending(gasUrl, gasPw, [missionId], {
+            students: activeClass.students,
+            missions: nextMissions,
+          });
+          if (!ok) return false;
         }
+        updateActiveClass((cls) => ({ ...cls, missions: nextMissions }));
+        return true;
+      }}
+      onRevertTeacherProxyApprovals={async (missionIds) => {
+        if (missionIds.length === 0) return false;
+        const idSet = new Set(missionIds);
+        const nextMissions = activeClass.missions.map((m) =>
+          idSet.has(m.id)
+            ? { ...m, status: 'pending' as const, reply: undefined, verifiedAt: undefined }
+            : m
+        );
+        if (isGasMode) {
+          const ok = await revertGasMissionsToPending(gasUrl, gasPw, missionIds, {
+            students: activeClass.students,
+            missions: nextMissions,
+          });
+          if (!ok) return false;
+        }
+        updateActiveClass((cls) => ({ ...cls, missions: nextMissions }));
+        return true;
       }}
       onSendPostmasterNote={(receiverId, content) => {
         const noteMission: MissionLog = {
@@ -1434,7 +1443,7 @@ export const App: React.FC = () => {
           points: 0,
           status: 'pending',
           dateKey: getTodayDateKey(),
-          createdAt: getNowLabel(),
+          createdAt: formatNowDateTimeLabel(),
           isPostmasterNote: true,
         };
         updateActiveClass((cls) => ({

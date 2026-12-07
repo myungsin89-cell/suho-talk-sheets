@@ -13,6 +13,10 @@ import {
   maskTextNames,
   TeacherLetterRecord,
 } from '../utils/teacherRecords';
+import {
+  formatMissionDateAndTime,
+  formatMissionVerifiedAt,
+} from '../utils/missionTime';
 import { ActivityLineIcon } from './WorkbookPrintSheet';
 import {
   ArrowRight,
@@ -25,6 +29,7 @@ import {
   MailOpen,
   MessageCircle,
   MessageSquareHeart,
+  RotateCcw,
   Search,
   ShieldAlert,
   Sparkles,
@@ -39,11 +44,13 @@ interface TeacherRecordsTabProps {
   onToggleAnonymize: () => void;
   onOpenStudentRecord: (student: Student) => void;
   onOpenLetterCapture: (record: TeacherLetterRecord) => void;
+  onRevertMissionApproval: (missionId: string) => Promise<boolean>;
   onNotice: (msg: string) => void;
 }
 
 type RecordsViewMode = 'letters' | 'missions' | 'chats';
 type MissionFilterType = 'all' | ActivityType | 'postmaster';
+type MissionStatusFilter = 'all' | MissionLog['status'];
 
 const LETTER_KIND_BADGE: Record<LetterKind, string> = {
   opening_letter: 'bg-sky-50 text-sky-800 border-sky-200',
@@ -67,15 +74,20 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
   onToggleAnonymize,
   onOpenStudentRecord,
   onOpenLetterCapture,
+  onRevertMissionApproval,
   onNotice,
 }) => {
   const [viewMode, setViewMode] = useState<RecordsViewMode>('letters');
   const [letterFilter, setLetterFilter] = useState<'all' | LetterKind>('all');
   const [missionTypeFilter, setMissionTypeFilter] =
     useState<MissionFilterType>('all');
+  const [missionStatusFilter, setMissionStatusFilter] =
+    useState<MissionStatusFilter>('all');
   const [onlyWithReply, setOnlyWithReply] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmRevertMissionId, setConfirmRevertMissionId] = useState<string | null>(null);
+  const [revertingMissionId, setRevertingMissionId] = useState<string | null>(null);
 
   const sortedStudents = useMemo(
     () => [...students].sort((a, b) => a.number - b.number),
@@ -172,6 +184,9 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
         } else if (missionTypeFilter !== 'all') {
           if (m.isPostmasterNote || m.type !== missionTypeFilter) return false;
         }
+        if (missionStatusFilter !== 'all' && m.status !== missionStatusFilter) {
+          return false;
+        }
         if (onlyWithReply && !(m.reply && m.reply.trim().length > 0)) {
           return false;
         }
@@ -210,6 +225,7 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
   }, [
     missions,
     missionTypeFilter,
+    missionStatusFilter,
     onlyWithReply,
     selectedStudentId,
     normalizedSearch,
@@ -217,6 +233,22 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
     students,
     anonymize,
   ]);
+
+  const handleRevertMission = async (missionId: string) => {
+    if (revertingMissionId) return;
+    setRevertingMissionId(missionId);
+    try {
+      const ok = await onRevertMissionApproval(missionId);
+      if (ok) {
+        setConfirmRevertMissionId(null);
+        onNotice("승인을 취소하여 '승인 대기' 상태로 되돌렸습니다.");
+      } else {
+        onNotice('승인을 취소하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+    } finally {
+      setRevertingMissionId(null);
+    }
+  };
 
   const filteredChatRooms = useMemo(() => {
     const grouped = new Map<string, ChatMessage[]>();
@@ -588,45 +620,71 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
             ))}
           </div>
         ) : viewMode === 'missions' ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: '전체 활동' },
+                    { id: 'quest', label: '주간 미션' },
+                    { id: 'stealth', label: '몰래 챙겨주기' },
+                    { id: 'heart', label: '마음 표현하기' },
+                    { id: 'power', label: '직접 도와주기' },
+                    { id: 'postmaster', label: '선생님 응원' },
+                  ] as { id: MissionFilterType; label: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMissionTypeFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
+                      missionTypeFilter === opt.id
+                        ? 'bg-[#3C1E1E] text-[#FEE500] border-[#3C1E1E]'
+                        : 'bg-[#F5F6F8] text-[#767676] border-[#E5E7EB] hover:text-[#191919]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                aria-pressed={onlyWithReply}
+                onClick={() => setOnlyWithReply((prev) => !prev)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
+                  onlyWithReply
+                    ? 'bg-[#FEE500] text-[#3C1E1E] border-[#3C1E1E]'
+                    : 'bg-white text-[#767676] border-[#E5E7EB] hover:text-[#191919]'
+                }`}
+              >
+                친구 한마디 있는 활동만
+              </button>
+            </div>
+
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'all', label: '전체 활동' },
-                  { id: 'quest', label: '주간 미션' },
-                  { id: 'stealth', label: '몰래 챙겨주기' },
-                  { id: 'heart', label: '마음 표현하기' },
-                  { id: 'power', label: '직접 도와주기' },
-                  { id: 'postmaster', label: '선생님 응원' },
-                ] as { id: MissionFilterType; label: string }[]
-              ).map((opt) => (
+                  { id: 'all', label: '상태 전체' },
+                  { id: 'verified', label: '승인 완료' },
+                  { id: 'pending', label: '승인 대기' },
+                  { id: 'hold', label: '잘 모르겠어요' },
+                ] as { id: MissionStatusFilter; label: string }[]
+              ).map((st) => (
                 <button
-                  key={opt.id}
+                  key={st.id}
                   type="button"
-                  onClick={() => setMissionTypeFilter(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
-                    missionTypeFilter === opt.id
-                      ? 'bg-[#3C1E1E] text-[#FEE500] border-[#3C1E1E]'
-                      : 'bg-[#F5F6F8] text-[#767676] border-[#E5E7EB] hover:text-[#191919]'
+                  onClick={() => setMissionStatusFilter(st.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold border transition-colors ${
+                    missionStatusFilter === st.id
+                      ? 'bg-[#FEE500] text-[#3C1E1E] border-[#3C1E1E]'
+                      : 'bg-white text-[#767676] border-[#E5E7EB] hover:text-[#191919]'
                   }`}
                 >
-                  {opt.label}
+                  {st.label}
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              aria-pressed={onlyWithReply}
-              onClick={() => setOnlyWithReply((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
-                onlyWithReply
-                  ? 'bg-[#FEE500] text-[#3C1E1E] border-[#3C1E1E]'
-                  : 'bg-white text-[#767676] border-[#E5E7EB] hover:text-[#191919]'
-              }`}
-            >
-              친구 한마디 있는 활동만
-            </button>
           </div>
         ) : null}
 
@@ -746,10 +804,46 @@ export const TeacherRecordsTab: React.FC<TeacherRecordsTabProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] font-semibold text-[#767676]">
-                        {m.dateKey} · {m.createdAt}
+                        {formatMissionDateAndTime(m)}
                       </span>
+                      {m.status === 'verified' && formatMissionVerifiedAt(m) && (
+                        <span className="text-[11px] font-bold text-emerald-700">
+                          승인: {formatMissionVerifiedAt(m)}
+                        </span>
+                      )}
+                      {m.status === 'verified' &&
+                        (confirmRevertMissionId !== m.id ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(revertingMissionId)}
+                            onClick={() => setConfirmRevertMissionId(m.id)}
+                            className="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-extrabold text-rose-700 inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>승인 취소</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={revertingMissionId === m.id}
+                              onClick={() => void handleRevertMission(m.id)}
+                              className="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-[11px] font-black text-white disabled:opacity-50"
+                            >
+                              {revertingMissionId === m.id ? '취소 중...' : '취소 확정'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={revertingMissionId === m.id}
+                              onClick={() => setConfirmRevertMissionId(null)}
+                              className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[11px] font-bold text-[#767676]"
+                            >
+                              닫기
+                            </button>
+                          </>
+                        ))}
                       <button
                         type="button"
                         onClick={() => handleCopyMission(m)}

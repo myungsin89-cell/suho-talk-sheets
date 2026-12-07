@@ -804,21 +804,25 @@ function doPost(e) {
           return jsonOut_({ ok: true });
         }
 
-        if (action === 'teacher_approve_all_pending') {
-          const verifiedAt = String(body.verifiedAt || '');
+        if (action === 'teacher_revert_missions') {
+          const missionIds = Array.isArray(body.missionIds) ? body.missionIds : [];
+          const idMap = {};
+          for (let i = 0; i < missionIds.length; i++) {
+            const mid = String(missionIds[i] || '').trim();
+            if (mid) idMap[mid] = true;
+          }
           const ss = SpreadsheetApp.getActiveSpreadsheet();
           const sheet = ensureSheetWithHeaders_(ss, SHEET_MISSIONS, MISSION_HEADERS);
           const lastRow = sheet.getLastRow();
-          if (lastRow >= 2) {
+          if (lastRow >= 2 && Object.keys(idMap).length > 0) {
             const rows = sheet.getRange(2, 1, lastRow - 1, MISSION_HEADERS.length).getValues();
             let changed = false;
             for (let i = 0; i < rows.length; i++) {
-              if (String(rows[i][6] || '').trim() === 'pending') {
-                rows[i][6] = 'verified';
-                if (!String(rows[i][7] || '').trim()) {
-                  rows[i][7] = '선생님 대신 승인 완료';
-                }
-                rows[i][10] = verifiedAt;
+              const rowId = String(rows[i][0] || '').trim();
+              if (idMap[rowId]) {
+                rows[i][6] = 'pending';
+                rows[i][7] = '';
+                rows[i][10] = '';
                 changed = true;
               }
             }

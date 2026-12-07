@@ -7,6 +7,7 @@ import {
   Student,
 } from '../types';
 import { getScoreStage } from './classProgress';
+import { formatMissionCreatedAt } from './missionTime';
 import {
   calculateStudentScore,
   findGuardianAngelOf,
@@ -514,7 +515,7 @@ export const exportMissionsCsv = (
     return [
       className,
       m.dateKey,
-      m.createdAt,
+      formatMissionCreatedAt(m),
       getActivityTypeLabel(m.type, m.isPostmasterNote),
       m.questText || '',
       senderLabel,

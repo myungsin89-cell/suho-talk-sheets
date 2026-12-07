@@ -343,6 +343,7 @@ export const INITIAL_STUDENTS: Student[] = [
 ];
 
 const today = getTodayDateKey();
+const todayKorean = `${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`;
 
 export const INITIAL_MISSIONS: MissionLog[] = [
   // 김초록(s1) -> 이단풍(s2) 보낸 활동 5건 인증 완료 (정체 숨기기 5회 이상 조건 달성 시연!)
@@ -408,8 +409,8 @@ export const INITIAL_MISSIONS: MissionLog[] = [
     status: 'verified',
     reply: '귀여운 응원 그림 너무 고마워서 필통에 넣어 다녔어!',
     dateKey: today,
-    createdAt: '오늘 08:50',
-    verifiedAt: '오늘 09:30',
+    createdAt: `${todayKorean} 08:50`,
+    verifiedAt: `${todayKorean} 09:30`,
   },
 
   // 강구름(s6) -> 김초록(s1) 보낸 활동 (인증 완료 2건 + 확인 대기 1건 -> 탭2에서 즉시 승인 테스트 가능!)
@@ -448,7 +449,7 @@ export const INITIAL_MISSIONS: MissionLog[] = [
     points: 25,
     status: 'pending',
     dateKey: today,
-    createdAt: '오늘 09:10',
+    createdAt: `${todayKorean} 09:10`,
   },
 
   // 이단풍(s2) -> 박솔잎(s3) 보낸 활동
@@ -474,7 +475,7 @@ export const INITIAL_MISSIONS: MissionLog[] = [
     points: 25,
     status: 'pending',
     dateKey: today,
-    createdAt: '오늘 12:45',
+    createdAt: `${todayKorean} 12:45`,
   },
 
   // 박솔잎(s3) -> 최열매(s4) 보낸 활동
@@ -487,7 +488,7 @@ export const INITIAL_MISSIONS: MissionLog[] = [
     points: 10,
     status: 'pending',
     dateKey: today,
-    createdAt: '오늘 10:50',
+    createdAt: `${todayKorean} 10:50`,
   },
 
   // 정은하(s5) -> 강구름(s6) 보낸 활동

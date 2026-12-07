@@ -6,6 +6,7 @@ import {
 } from '../utils/scoring';
 import { SuhoHamster, SuhoKakaoLogo } from './SuhoHamster';
 import { isIdentityRevealed } from '../utils/classProgress';
+import { formatMissionCreatedAt } from '../utils/missionTime';
 import {
   Award,
   CheckCircle2,
@@ -100,7 +101,7 @@ const SentMissionCard: React.FC<{ mission: MissionLog }> = ({ mission: m }) => (
       <span className="font-black text-[#3C1E1E] inline-flex items-center gap-1 min-w-0">
         <ActivityLineIcon type={m.type} className="w-3 h-3 text-[#B45309] shrink-0" />
         <span className="truncate">{getActivityLabel(m.type)}</span>
-        <span className="font-semibold text-[#75675d] shrink-0">· {m.createdAt}</span>
+        <span className="font-semibold text-[#75675d] shrink-0">· {formatMissionCreatedAt(m)}</span>
       </span>
       <span
         className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold shrink-0 ${
@@ -132,7 +133,7 @@ const ReceivedMissionCard: React.FC<{ mission: MissionLog }> = ({ mission: m }) 
         <ActivityLineIcon type={m.type} className="w-3 h-3 text-[#1B4D3E] shrink-0" />
         <span className="truncate">{getActivityLabel(m.type, m.isPostmasterNote)}</span>
       </span>
-      <span className="font-semibold text-[#5E7467] shrink-0">{m.createdAt}</span>
+      <span className="font-semibold text-[#5E7467] shrink-0">{formatMissionCreatedAt(m)}</span>
     </div>
     <p className="text-[11px] font-medium text-[#2D201A] leading-snug line-clamp-2">
       {m.content}

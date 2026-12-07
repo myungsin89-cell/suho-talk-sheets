@@ -18,6 +18,10 @@ import {
   getDailyLimitStatus,
 } from '../utils/scoring';
 import { getScoreStage, isIdentityRevealed } from '../utils/classProgress';
+import {
+  formatMissionCreatedAt,
+  formatMissionVerifiedAt,
+} from '../utils/missionTime';
 import { isWeeklyQuestVisible } from '../utils/weeklyQuest';
 import { SuhoHamster, SuhoKakaoLogo } from './SuhoHamster';
 import { HonorMedalIcon } from './HonorMedalIcon';
@@ -388,7 +392,7 @@ export const StudentView: React.FC<StudentViewProps> = ({
                       </span>
                       <span className="text-[#767676]">
                         · {m.isPostmasterNote ? '특별 격려' : meta.title} ·{' '}
-                        {m.createdAt}
+                        {formatMissionCreatedAt(m)}
                       </span>
                     </div>
 
@@ -469,7 +473,7 @@ export const StudentView: React.FC<StudentViewProps> = ({
                         </span>
                         <span className="text-[#767676]">
                           · {m.isPostmasterNote ? '특별 격려' : meta.title} ·{' '}
-                          {m.createdAt}
+                          {formatMissionCreatedAt(m)}
                         </span>
                       </div>
 
@@ -1588,7 +1592,7 @@ export const StudentView: React.FC<StudentViewProps> = ({
                             <span className="text-[#191919]">
                               {meta.title}
                             </span>
-                            <span>· {m.createdAt}</span>
+                            <span>· {formatMissionCreatedAt(m)}</span>
                           </span>
 
                           {m.status === 'verified' ? (
@@ -1625,7 +1629,9 @@ export const StudentView: React.FC<StudentViewProps> = ({
                             </p>
                           ) : (
                             <div className="text-[11px] text-[#767676]">
-                              친구가 확인했어요 ({m.verifiedAt})
+                              {formatMissionVerifiedAt(m)
+                                ? `친구가 확인했어요 (${formatMissionVerifiedAt(m)})`
+                                : '친구가 확인했어요'}
                             </div>
                           ))}
                       </div>

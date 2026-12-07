@@ -15,6 +15,10 @@ import {
   maskTextNames,
   TeacherLetterRecord,
 } from '../utils/teacherRecords';
+import {
+  formatMissionDateAndTime,
+  formatMissionVerifiedAt,
+} from '../utils/missionTime';
 import { HonorMedalIcon } from './HonorMedalIcon';
 import { ActivityLineIcon } from './WorkbookPrintSheet';
 import {
@@ -29,6 +33,7 @@ import {
   HeartHandshake,
   Mail,
   MailOpen,
+  RotateCcw,
   Send,
   ShieldAlert,
   Sparkles,
@@ -44,6 +49,7 @@ interface StudentRecordModalProps {
   onToggleAnonymize: () => void;
   onSelectStudent: (studentId: string) => void;
   onOpenLetterCapture: (record: TeacherLetterRecord) => void;
+  onRevertMissionApproval?: (missionId: string) => Promise<boolean>;
   onClose: () => void;
   onNotice: (msg: string) => void;
 }
@@ -65,10 +71,13 @@ export const StudentRecordModal: React.FC<StudentRecordModalProps> = ({
   onToggleAnonymize,
   onSelectStudent,
   onOpenLetterCapture,
+  onRevertMissionApproval,
   onClose,
   onNotice,
 }) => {
   const [sectionFilter, setSectionFilter] = useState<RecordSectionFilter>('all');
+  const [confirmRevertMissionId, setConfirmRevertMissionId] = useState<string | null>(null);
+  const [revertingMissionId, setRevertingMissionId] = useState<string | null>(null);
 
   const sortedStudents = useMemo(
     () => [...students].sort((a, b) => a.number - b.number),
@@ -144,6 +153,70 @@ export const StudentRecordModal: React.FC<StudentRecordModalProps> = ({
     } catch {
       onNotice('클립보드 복사에 실패했습니다.');
     }
+  };
+
+  const handleRevertMission = async (missionId: string) => {
+    if (!onRevertMissionApproval || revertingMissionId) return;
+    setRevertingMissionId(missionId);
+    try {
+      const ok = await onRevertMissionApproval(missionId);
+      if (ok) {
+        setConfirmRevertMissionId(null);
+        onNotice("승인을 취소하여 '승인 대기' 상태로 되돌렸습니다.");
+      } else {
+        onNotice('승인을 취소하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+    } finally {
+      setRevertingMissionId(null);
+    }
+  };
+
+  const renderMissionMetaActions = (m: MissionLog) => {
+    const verifiedLabel = formatMissionVerifiedAt(m);
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold text-[#767676]">
+          {formatMissionDateAndTime(m)}
+        </span>
+        {m.status === 'verified' && verifiedLabel && (
+          <span className="text-[11px] font-bold text-emerald-700">
+            승인: {verifiedLabel}
+          </span>
+        )}
+        {onRevertMissionApproval &&
+          m.status === 'verified' &&
+          (confirmRevertMissionId !== m.id ? (
+            <button
+              type="button"
+              disabled={Boolean(revertingMissionId)}
+              onClick={() => setConfirmRevertMissionId(m.id)}
+              className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-extrabold text-rose-700 inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>승인 취소</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={revertingMissionId === m.id}
+                onClick={() => void handleRevertMission(m.id)}
+                className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-[11px] font-black text-white disabled:opacity-50"
+              >
+                {revertingMissionId === m.id ? '취소 중...' : '취소 확정'}
+              </button>
+              <button
+                type="button"
+                disabled={revertingMissionId === m.id}
+                onClick={() => setConfirmRevertMissionId(null)}
+                className="px-2 py-0.5 rounded-md bg-white border border-[#E5E7EB] text-[11px] font-bold text-[#767676]"
+              >
+                닫기
+              </button>
+            </>
+          ))}
+      </div>
+    );
   };
 
   const renderLetterBox = (
@@ -491,9 +564,7 @@ export const StudentRecordModal: React.FC<StudentRecordModalProps> = ({
                             {getMissionStatusLabel(m.status)}
                           </span>
                         </div>
-                        <span className="text-[11px] font-semibold text-[#767676]">
-                          {m.dateKey} · {m.createdAt}
-                        </span>
+                        {renderMissionMetaActions(m)}
                       </div>
 
                       {m.questText && (
@@ -569,9 +640,7 @@ export const StudentRecordModal: React.FC<StudentRecordModalProps> = ({
                               {getMissionStatusLabel(m.status)}
                             </span>
                           </div>
-                          <span className="text-[11px] font-semibold text-[#767676]">
-                            {m.dateKey} · {m.createdAt}
-                          </span>
+                          {renderMissionMetaActions(m)}
                         </div>
 
                         {m.questText && (

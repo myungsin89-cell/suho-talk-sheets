@@ -261,17 +261,28 @@ export const sendGasPostmasterNote = async (
   return Boolean(res.ok);
 };
 
-export const approveGasAllPending = async (
+export const revertGasMissionsToPending = async (
   gasWebAppUrl: string,
   teacherPassword: string,
-  verifiedAt: string
+  missionIds: string[],
+  fallbackSnapshot?: { students: Student[]; missions: MissionLog[] }
 ): Promise<boolean> => {
+  if (missionIds.length === 0) return true;
   const res = await postGas(gasWebAppUrl, {
-    action: 'teacher_approve_all_pending',
+    action: 'teacher_revert_missions',
     teacherPassword,
-    verifiedAt,
+    missionIds,
   });
-  return Boolean(res.ok);
+  if (res.ok) return true;
+  if (fallbackSnapshot && res.error && res.error.includes('지원하지 않는')) {
+    return replaceGasAll(
+      gasWebAppUrl,
+      teacherPassword,
+      fallbackSnapshot.students,
+      fallbackSnapshot.missions
+    );
+  }
+  return false;
 };
 
 // =========================================================================
