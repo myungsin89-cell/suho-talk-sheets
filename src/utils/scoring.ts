@@ -1,5 +1,6 @@
 import { BadgeInfo, GameStage, MissionLog, ScoreBreakdown, Student } from '../types';
 import { getTodayDateKey, getWeekKey } from '../data/mockData';
+import { normalizeDateKey } from './missionTime';
 
 /**
  * 특정 학생을 몰래 챙겨주는 '나의 수호천사' 학생 객체를 찾습니다.
@@ -34,18 +35,23 @@ export const getDailyLimitStatus = (
   dateKey: string = getTodayDateKey(),
   questId?: string
 ) => {
-  const currentWeekKey = getWeekKey(dateKey);
+  const normalizedDateKey = normalizeDateKey(dateKey) || getTodayDateKey();
+  const currentWeekKey = getWeekKey(normalizedDateKey);
   const mySentLogs = missions.filter(
     (m) => m.senderId === studentId && !m.isPostmasterNote
   );
 
   const weeklyQuestCount = mySentLogs.filter(
-    (m) => m.type === 'quest' && (questId
-      ? m.questId === questId
-      : !m.questId && getWeekKey(m.dateKey) === currentWeekKey)
+    (m) =>
+      m.type === 'quest' &&
+      (questId
+        ? m.questId === questId
+        : !m.questId &&
+          getWeekKey(normalizeDateKey(m.dateKey) || normalizedDateKey) ===
+            currentWeekKey)
   ).length;
   const todayRegularCount = mySentLogs.filter(
-    (m) => m.type !== 'quest' && m.dateKey === dateKey
+    (m) => m.type !== 'quest' && normalizeDateKey(m.dateKey) === normalizedDateKey
   ).length;
 
   const canSendQuest = weeklyQuestCount < 1;

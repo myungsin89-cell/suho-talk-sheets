@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { INITIAL_MEDAL_TEMPLATES } from '../data/mockData';
 import type { ClassProgress } from '../utils/classProgress';
+import { normalizeDateKey } from '../utils/missionTime';
 
 /**
  * 사용자가 입력한 Apps Script 웹앱 URL 또는 배포 ID(AKfycb...)를 표준 exec URL로 정규화합니다.
@@ -42,8 +43,14 @@ const hydrateClassroom = (raw: ClassRoom, gasWebAppUrl: string, spreadsheetUrl?:
       ? raw.medalTemplates
       : INITIAL_MEDAL_TEMPLATES,
   students: Array.isArray(raw.students) ? raw.students : [],
-  missions: Array.isArray(raw.missions) ? raw.missions : [],
+  missions: Array.isArray(raw.missions)
+    ? raw.missions.map((m) => ({
+        ...m,
+        dateKey: normalizeDateKey(m.dateKey),
+      }))
+    : [],
   chats: Array.isArray(raw.chats) ? raw.chats : [],
+  createdAt: normalizeDateKey(raw.createdAt),
 });
 
 async function postGas<T extends object = Record<string, unknown>>(

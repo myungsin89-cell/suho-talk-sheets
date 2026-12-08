@@ -13,11 +13,47 @@ export const formatNowDateTimeLabel = (date: Date = new Date()): string => {
 };
 
 /**
+ * Google Sheets 등에서 Date 문자열("Tue Dec 08 2026...")이나 "2026. 12. 8"로
+ * 변환되어 들어온 날짜를 표준 "YYYY-MM-DD" 문자열로 정규화합니다.
+ */
+export const normalizeDateKey = (raw?: unknown): string => {
+  if (!raw) return '';
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return '';
+    return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(raw.getDate()).padStart(2, '0')}`;
+  }
+  const str = String(raw).trim();
+  if (!str) return '';
+
+  const isoPrefixMatch = str.match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);
+  if (isoPrefixMatch) {
+    return `${isoPrefixMatch[1]}-${String(Number(isoPrefixMatch[2])).padStart(
+      2,
+      '0'
+    )}-${String(Number(isoPrefixMatch[3])).padStart(2, '0')}`;
+  }
+
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(parsed.getDate()).padStart(2, '0')}`;
+  }
+
+  return str;
+};
+
+/**
  * YYYY-MM-DD 형식의 날짜 키를 "M월 D일" 문자열로 변환합니다.
  */
 export const formatDateKeyToKorean = (dateKey?: string): string => {
-  if (!dateKey) return '';
-  const match = dateKey.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const normalized = normalizeDateKey(dateKey);
+  if (!normalized) return '';
+  const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return '';
   return `${Number(match[2])}월 ${Number(match[3])}일`;
 };
@@ -56,7 +92,7 @@ export const formatMissionCreatedAt = (
 export const formatMissionDateAndTime = (
   mission: Pick<MissionLog, 'dateKey' | 'createdAt'>
 ): string => {
-  const dateKey = (mission.dateKey || '').trim();
+  const dateKey = normalizeDateKey(mission.dateKey);
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
     const time = extractTimePart(mission.createdAt);
     return time ? `${dateKey} · ${time}` : dateKey;
@@ -77,8 +113,9 @@ export const formatMissionVerifiedAt = (
 
   if (/^오늘(\s|$)/.test(raw)) {
     const rest = raw.replace(/^오늘\s*/, '').trim();
-    if (mission.dateKey === getTodayDateKey()) {
-      const todayKorean = formatDateKeyToKorean(mission.dateKey);
+    const normalizedKey = normalizeDateKey(mission.dateKey);
+    if (normalizedKey === getTodayDateKey()) {
+      const todayKorean = formatDateKeyToKorean(normalizedKey);
       return rest ? `${todayKorean} ${rest}` : todayKorean;
     }
     return rest;

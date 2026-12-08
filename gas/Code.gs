@@ -117,6 +117,30 @@ function parseJsonSafe_(raw, fallback) {
   }
 }
 
+function formatDateKeyCell_(val) {
+  if (!val) return '';
+  if (val instanceof Date || Object.prototype.toString.call(val) === '[object Date]') {
+    return Utilities.formatDate(val, 'Asia/Seoul', 'yyyy-MM-dd');
+  }
+  const s = String(val).trim();
+  if (!s) return '';
+  const match = s.match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);
+  if (match) {
+    return (
+      match[1] +
+      '-' +
+      ('0' + Number(match[2])).slice(-2) +
+      '-' +
+      ('0' + Number(match[3])).slice(-2)
+    );
+  }
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    return Utilities.formatDate(parsed, 'Asia/Seoul', 'yyyy-MM-dd');
+  }
+  return s;
+}
+
 function readSnapshot_(bypassCache) {
   const cache = CacheService.getScriptCache();
   if (!bypassCache) {
@@ -191,7 +215,7 @@ function readSnapshot_(bypassCache) {
         content: String(r[4] || ''),
         points: Number(r[5]) || 0,
         status: String(r[6] || 'pending').trim(),
-        dateKey: String(r[8] || '').trim(),
+        dateKey: formatDateKeyCell_(r[8]),
         createdAt: String(r[9] || '').trim(),
       };
       if (String(r[7] || '')) item.reply = String(r[7]);
@@ -256,7 +280,7 @@ function readSnapshot_(bypassCache) {
       missions: missions,
       chats: chats,
       medalTemplates: parseJsonSafe_(cfgMap.medal_templates_json, []),
-      createdAt: cfgMap.created_at || '',
+      createdAt: formatDateKeyCell_(cfgMap.created_at),
     },
   };
 
@@ -921,6 +945,9 @@ function doPost(e) {
         const mySent = snap.classroom.missions.filter(function (m) {
           return m.senderId === student.id && !m.isPostmasterNote;
         });
+        const targetDateKey =
+          formatDateKeyCell_(mission.dateKey) ||
+          Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
         if (mission.type === 'quest') {
           if (cfg.weeklyQuestHidden || !String(cfg.weeklyQuest || '').trim()) {
             return jsonOut_({ ok: false, error: '진행 중인 주간 미션이 없습니다.' });
@@ -928,23 +955,31 @@ function doPost(e) {
           const dupQuest = mySent.some(function (m) {
             if (m.type !== 'quest') return false;
             if (cfg.weeklyQuestId) return m.questId === cfg.weeklyQuestId;
-            return !m.questId && getWeekKey_(m.dateKey) === getWeekKey_(mission.dateKey);
+            return (
+              !m.questId &&
+              getWeekKey_(formatDateKeyCell_(m.dateKey) || targetDateKey) ===
+                getWeekKey_(targetDateKey)
+            );
           });
           if (dupQuest) {
             return jsonOut_({ ok: false, error: '이번 주간 미션은 이미 제출했습니다.' });
           }
         } else {
           const todayCount = mySent.filter(function (m) {
-            return m.type !== 'quest' && m.dateKey === mission.dateKey;
+            return (
+              m.type !== 'quest' &&
+              formatDateKeyCell_(m.dateKey) === targetDateKey
+            );
           }).length;
           if (todayCount >= 2) {
             return jsonOut_({ ok: false, error: '오늘 일반 활동은 2회까지 보낼 수 있습니다.' });
           }
         }
 
+        const normalizedMission = Object.assign({}, mission, { dateKey: targetDateKey });
         const ss = SpreadsheetApp.getActiveSpreadsheet();
         const sheet = ensureSheetWithHeaders_(ss, SHEET_MISSIONS, MISSION_HEADERS);
-        sheet.appendRow(missionToRow_(mission));
+        sheet.appendRow(missionToRow_(normalizedMission));
         invalidateCache_();
         const fresh = readSnapshot_(true);
         return jsonOut_({
