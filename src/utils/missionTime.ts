@@ -28,12 +28,16 @@ export const normalizeDateKey = (raw?: unknown): string => {
   const str = String(raw).trim();
   if (!str) return '';
 
-  const isoPrefixMatch = str.match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);
-  if (isoPrefixMatch) {
-    return `${isoPrefixMatch[1]}-${String(Number(isoPrefixMatch[2])).padStart(
-      2,
-      '0'
-    )}-${String(Number(isoPrefixMatch[3])).padStart(2, '0')}`;
+  if (!/T\d{2}:\d{2}/.test(str)) {
+    const dateOnlyMatch = str.match(
+      /^(\d{4})\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})(?:\s*일)?(?=$|\s|\.)/
+    );
+    if (dateOnlyMatch) {
+      return `${dateOnlyMatch[1]}-${String(Number(dateOnlyMatch[2])).padStart(
+        2,
+        '0'
+      )}-${String(Number(dateOnlyMatch[3])).padStart(2, '0')}`;
+    }
   }
 
   const parsed = new Date(str);
